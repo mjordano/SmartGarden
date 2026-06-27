@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="sr">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartGarden Monitor</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap"
+    rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0a0e0b;
+      --surface: #111714;
+      --border: #1e2b21;
+      --text: #d4e8d8;
+      --muted: #4a6b50;
+      --accent: #3dffa0;
+      --warn: #ffcf40;
+      --danger: #ff4f4f;
+      --blue: #4fc3ff;
+
+      --card-temp: #0d2a1a;
+      --card-hum: #0d1e2a;
+      --card-soil: #2a1a0d;
+      --card-gas: #2a0d0d;
+      --card-lux: #1e2a0d;
+      --card-rad: #1a0d2a;
+      --card-sun: #2a250d;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      padding: 0 0 60px;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 40px 20px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 99;
+      background: rgba(10, 14, 11, .92);
+      backdrop-filter: blur(12px);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+    }
+
+    .logo-text {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -.02em;
+    }
+
+    .logo-sub {
+      font-size: .7rem;
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'Space Mono', monospace;
+      font-size: .72rem;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .dot.live {
+      background: var(--accent);
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        box-shadow: 0 0 0 0 rgba(61, 255, 160, .4);
+      }
+
+      50% {
+        opacity: .7;
+        box-shadow: 0 0 0 6px rgba(61, 255, 160, 0);
+      }
+    }
+
+    .status-banner {
+      background: linear-gradient(135deg, var(--surface) 0%, #16221a 100%);
+      border: 1px solid var(--border);
+      padding: 18px 24px;
+      border-radius: 16px;
+      margin-bottom: 30px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .status-banner-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+    }
+
+    .status-banner-value {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: -0.01em;
+    }
+
+    main {
+      padding: 36px 40px 0;
+    }
+
+    .section-label {
+      font-family: 'Space Mono', monospace;
+      font-size: .68rem;
+      color: var(--muted);
+      letter-spacing: .15em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 40px;
+    }
+
+    .card {
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      padding: 22px 20px 18px;
+      position: relative;
+      overflow: hidden;
+      transition: transform .2s, box-shadow .2s;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at top left, var(--card-glow, transparent) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .card-temp {
+      background: var(--card-temp);
+      --card-glow: rgba(61, 255, 160, .08);
+    }
+
+    .card-hum {
+      background: var(--card-hum);
+      --card-glow: rgba(79, 195, 255, .08);
+    }
+
+    .card-soil {
+      background: var(--card-soil);
+      --card-glow: rgba(255, 207, 64, .08);
+    }
+
+    .card-gas {
+      background: var(--card-gas);
+      --card-glow: rgba(255, 79, 79, .08);
+    }
+
+    .card-lux {
+      background: var(--card-lux);
+      --card-glow: rgba(255, 255, 150, .08);
+    }
+
+    .card-rad {
+      background: var(--card-rad);
+      --card-glow: rgba(180, 100, 255, .08);
+    }
+
+    .card-icon {
+      font-size: 1.5rem;
+      margin-bottom: 12px;
+    }
+
+    .card-label {
+      font-family: 'Space Mono', monospace;
+      font-size: .65rem;
+      color: var(--muted);
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .card-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 2.1rem;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card-unit {
+      font-size: .85rem;
+      font-weight: 400;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+
+    .card-badge {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-family: 'Space Mono', monospace;
+      font-size: .65rem;
+    }
+
+    .badge-ok {
+      background: rgba(61, 255, 160, .12);
+      color: var(--accent);
+    }
+
+    .badge-warn {
+      background: rgba(255, 207, 64, .12);
+      color: var(--warn);
+    }
+
+    .badge-danger {
+      background: rgba(255, 79, 79, .12);
+      color: var(--danger);
+    }
+
+    .badge-sun {
+      background: rgba(255, 230, 100, .12);
+      color: var(--warn);
+    }
+
+    .badge-no {
+      background: rgba(100, 100, 100, .12);
+      color: var(--muted);
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 40px;
+    }
+
+    @media (max-width: 900px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .chart-title {
+      font-size: .85rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+      color: var(--text);
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 180px;
+    }
+
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 40px;
+    }
+
+    .table-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20px 24px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .table-title {
+      font-size: .95rem;
+      font-weight: 600;
+    }
+
+    .table-count {
+      font-family: 'Space Mono', monospace;
+      font-size: .68rem;
+      color: var(--muted);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .82rem;
+    }
+
+    thead th {
+      font-family: 'Space Mono', monospace;
+      font-size: .6rem;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 10px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody tr {
+      transition: background .15s;
+    }
+
+    tbody tr:hover {
+      background: rgba(61, 255, 160, .03);
+    }
+
+    tbody td {
+      font-family: 'JetBrains Mono', monospace;
+      padding: 11px 16px;
+      border-bottom: 1px solid rgba(30, 43, 33, .5);
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .td-time {
+      font-family: 'Space Mono', monospace;
+      font-size: .68rem;
+      color: var(--muted);
+    }
+
+    .td-sun {
+      color: var(--warn);
+    }
+
+    .td-no {
+      color: var(--muted);
+    }
+
+    footer {
+      text-align: center;
+      font-family: 'Space Mono', monospace;
+      font-size: .65rem;
+      color: var(--muted);
+      padding: 20px;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🌿</div>
+      <div>
+        <div class="logo-text">SmartGarden</div>
+        <div class="logo-sub">EDGE · PI · DASHBOARD</div>
+      </div>
+    </div>
+    <div class="status-pill">
+      <div class="dot" id="live-dot"></div>
+      <span id="live-time">—</span>
+    </div>
+  </header>
+
+  <main>
+
+    <div class="status-banner">
+      <span class="status-banner-label">Trenutni status:</span>
+      <span class="status-banner-value" id="global-status-text">{{ status_baste }}</span>
+    </div>
+
+    <div class="section-label">Trenutno stanje</div>
+    <div class="cards" id="cards">
+      <div class="card card-temp">
+        <div class="card-icon">🌡️</div>
+        <div class="card-label">Temperatura</div>
+        <div class="card-value" id="val-temp">
+          {% if trenutno %}{{ "%.1f"|format(trenutno[2]) }}{% else %}—{% endif %}<span class="card-unit">°C</span>
+        </div>
+        <span class="card-badge badge-ok" id="badge-temp">
+          {% if trenutno %}
+          {% if trenutno[2] < 10 %}❄️ Hladno{% elif trenutno[2]> 35 %}🔥 Vruće{% else %}✓ Normalno{% endif %}
+            {% else %}N/A{% endif %}
+        </span>
+      </div>
+
+      <div class="card card-hum">
+        <div class="card-icon">💧</div>
+        <div class="card-label">Vlaga vazduha</div>
+        <div class="card-value" id="val-vlaga">
+          {% if trenutno %}{{ "%.1f"|format(trenutno[3]) }}{% else %}—{% endif %}<span class="card-unit">%</span>
+        </div>
+        <span class="card-badge badge-ok" id="badge-vlaga">
+          {% if trenutno %}
+          {% if trenutno[3] < 30 %}🏜️ Suvo{% elif trenutno[3]> 80 %}💦 Vlažno{% else %}✓ Optimalno{% endif %}
+            {% else %}N/A{% endif %}
+        </span>
+      </div>
+
+      <div class="card card-soil">
+        <div class="card-icon">🌱</div>
+        <div class="card-label">Vlaga zemljišta</div>
+        <div class="card-value" id="val-zemlja">
+          {% if trenutno %}{{ trenutno[4] }}{% else %}—{% endif %}<span class="card-unit">raw</span>
+        </div>
+        <span class="card-badge" id="badge-zemlja">
+          {% if trenutno %}
+          {% if trenutno[4] > 700 %}<span class="badge-danger">🚿 Treba politi</span>
+          {% elif trenutno[4] < 300 %}<span class="badge-ok">💦 Mokro</span>
+        {% else %}<span class="badge-ok">✓ Optimalno</span>{% endif %}
+        {% else %}N/A{% endif %}
+        </span>
+      </div>
+
+      <div class="card card-gas">
+        <div class="card-icon">🧪</div>
+        <div class="card-label">Nivo gasa</div>
+        <div class="card-value" id="val-gas">
+          {% if trenutno %}{{ trenutno[5] }}{% else %}—{% endif %}<span class="card-unit">raw</span>
+        </div>
+        <span class="card-badge {% if trenutno and trenutno[5] > 600 %}badge-danger{% else %}badge-ok{% endif %}"
+          id="badge-gas">
+          {% if trenutno %}{% if trenutno[5] > 600 %}⚠️ Visok{% else %}✓ Bezbedno{% endif %}{% else %}N/A{% endif %}
+        </span>
+      </div>
+
+      <div class="card card-lux">
+        <div class="card-icon">☀️</div>
+        <div class="card-label">Svetlost</div>
+        <div class="card-value" id="val-lux">
+          {% if trenutno %}{{ "%.0f"|format(trenutno[6]) }}{% else %}—{% endif %}<span class="card-unit">lx</span>
+        </div>
+        <span class="card-badge" id="badge-sun">
+          {% if trenutno %}
+          {% if trenutno[7] == 'Da' %}<span class="badge-sun">☀️ Prisutna</span>
+          {% else %}<span class="badge-no">🌑 Nema</span>{% endif %}
+          {% else %}N/A{% endif %}
+        </span>
+      </div>
+
+      <div class="card card-rad">
+        <div class="card-icon">📡</div>
+        <div class="card-label">Sunčeva radijacija</div>
+        <div class="card-value" id="val-rad">
+          {% if trenutno %}{{ "%.2f"|format(trenutno[8]) }}{% else %}—{% endif %}<span class="card-unit">W/m²</span>
+        </div>
+        <span class="card-badge badge-ok">⚡ Izvedeno</span>
+      </div>
+    </div>
+
+    <div class="section-label">Trend (poslednjih {{ istorija|length }} merenja)</div>
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">🌡️ Temperatura &amp; Vlaga vazduha</div>
+        <div class="chart-wrap"><canvas id="chart-temp-hum"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">☀️ Svetlost (lux)</div>
+        <div class="chart-wrap"><canvas id="chart-lux"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">🌱 Vlaga zemljišta</div>
+        <div class="chart-wrap"><canvas id="chart-soil"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">🧪 Nivo gasa</div>
+        <div class="chart-wrap"><canvas id="chart-gas"></canvas></div>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="table-header">
+        <div class="table-title">📋 Istorija merenja</div>
+        <div class="table-count" id="row-count">{{ istorija|length }} zapisa</div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Vreme</th>
+              <th>Temp (°C)</th>
+              <th>Vlaga vaz (%)</th>
+              <th>Vlaga zem</th>
+              <th>Gas</th>
+              <th>Svetlost (lx)</th>
+              <th>Prisutno</th>
+              <th>Radijacija (W/m²)</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            {% for r in istorija %}
+            <tr>
+              <td class="td-time">{{ r[1] }}</td>
+              <td>{{ "%.1f"|format(r[2]) }}</td>
+              <td>{{ "%.1f"|format(r[3]) }}</td>
+              <td>{{ r[4] }}</td>
+              <td class="{% if r[5] > 600 %}td-sun{% endif %}">{{ r[5] }}</td>
+              <td>{{ "%.0f"|format(r[6]) }}</td>
+              <td class="{% if r[7] == 'Da' %}td-sun{% else %}td-no{% endif %}">{{ "☀️ Da" if r[7] == 'Da' else "🌑 Ne"
+                }}</td>
+              <td>{{ "%.2f"|format(r[8]) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="8" style="text-align:center;color:var(--muted);padding:32px;">Čekanje na Arduino...</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <footer>SmartGarden Monitor · Refresh interval: 5s</footer>
+
+  <!-- JSON podaci za grafikon -->
+  <script id="history-data" type="application/json">
+    {{ istorija_za_js | tojson }}
+  </script>
+
+  <script>
+    Chart.defaults.color = '#4a6b50';
+    Chart.defaults.borderColor = '#1e2b21';
+    Chart.defaults.font.family = "'Space Mono', monospace";
+    Chart.defaults.font.size = 10;
+
+    const hist = JSON.parse(document.getElementById('history-data').textContent);
+    const rev = [...hist].reverse();
+
+    const labels = rev.map(r => r[1] ? r[1].slice(11, 16) : '');
+    const temps = rev.map(r => r[2]);
+    const hums = rev.map(r => r[3]);
+    const soils = rev.map(r => r[4]);
+    const gases = rev.map(r => r[5]);
+    const luxes = rev.map(r => r[6]);
+
+    function mkChart(id, datasets, yLabel = '') {
+      return new Chart(document.getElementById(id), {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { boxWidth: 10, padding: 14 } } },
+          scales: {
+            x: { grid: { color: '#1e2b21' }, ticks: { maxTicksLimit: 8 } },
+            y: { grid: { color: '#1e2b21' }, title: { display: !!yLabel, text: yLabel } }
+          }
+        }
+      });
+    }
+
+    const accentLine = (color) => ({
+      borderWidth: 2, pointRadius: 2, pointHoverRadius: 5, tension: 0.4, fill: true, backgroundColor: color + '18', borderColor: color,
+    });
+
+    mkChart('chart-temp-hum', [
+      { label: 'Temperatura (°C)', data: temps, ...accentLine('#3dffa0') },
+      { label: 'Vlaga vazduha (%)', data: hums, ...accentLine('#4fc3ff') }
+    ]);
+    mkChart('chart-lux', [{ label: 'Lux', data: luxes, ...accentLine('#ffcf40') }]);
+    mkChart('chart-soil', [{ label: 'Vlaga zem.', data: soils, ...accentLine('#ff9f40') }]);
+    mkChart('chart-gas', [{ label: 'Gas raw', data: gases, ...accentLine('#ff4f4f') }]);
+
+    const liveDot = document.getElementById('live-dot');
+    const liveTime = document.getElementById('live-time');
+
+    async function refresh() {
+      try {
+        const res = await fetch('/api/trenutno');
+        if (!res.ok) throw new Error('API error');
+        const d = await res.json();
+        if (!d || !Object.keys(d).length) return;
+
+        document.getElementById('val-temp').childNodes[0].textContent = d.temperatura.toFixed(1);
+        document.getElementById('val-vlaga').childNodes[0].textContent = d.vlaga_vazduha.toFixed(1);
+        document.getElementById('val-zemlja').childNodes[0].textContent = d.vlaga_zemljista;
+        document.getElementById('val-gas').childNodes[0].textContent = d.nivo_gasa;
+        document.getElementById('val-lux').childNodes[0].textContent = Math.round(d.svetlost_lux);
+        document.getElementById('val-rad').childNodes[0].textContent = d.sunceva_radijacija.toFixed(2);
+
+        if (d.status_baste) {
+          document.getElementById('global-status-text').textContent = d.status_baste;
+        }
+
+        const bZemlja = document.getElementById('badge-zemlja');
+        if (d.vlaga_zemljista > 700) {
+          bZemlja.innerHTML = '<span class="badge-danger">🚿 Treba politi</span>';
+        } else if (d.vlaga_zemljista < 300) {
+          bZemlja.innerHTML = '<span class="badge-ok">💦 Mokro</span>';
+        } else {
+          bZemlja.innerHTML = '<span class="badge-ok">✓ Optimalno</span>';
+        }
+
+        const bGas = document.getElementById('badge-gas');
+        if (d.nivo_gasa > 600) {
+          bGas.className = 'card-badge badge-danger';
+          bGas.textContent = '⚠️ Visok';
+        } else {
+          bGas.className = 'card-badge badge-ok';
+          bGas.textContent = '✓ Bezbedno';
+        }
+
+        liveDot.classList.add('live');
+        liveTime.textContent = new Date().toLocaleTimeString('sr-RS');
+      } catch (e) {
+        liveDot.classList.remove('live');
+        liveTime.textContent = 'Offline';
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,157 @@
+#include <Wire.h>
+#include <BH1750.h>
+#include <DHT.h>
+#include <LiquidCrystal_I2C.h>
+
+#define DHTPIN 2
+#define DHTTYPE DHT11
+#define SOIL_PIN A0
+#define MQ_PIN A1
+
+DHT dht(DHTPIN, DHTTYPE);
+BH1750 lightMeter;
+
+LiquidCrystal_I2C lcd(0x27, 16, 2); 
+
+const int buzzerPin = 8;
+const int SOIL_THRESHOLD = 780; 
+const int GAS_THRESHOLD = 600;  
+const float TEMP_THRESHOLD_HIGH = 35.0; 
+
+bool soilAlertPlayed = false;
+
+unsigned long prethodnoVremeEkran = 0;
+const long intervalEkrana = 3000; 
+int ekranStranica = 0;             
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(buzzerPin, OUTPUT);
+  Wire.begin();
+  dht.begin();
+  lightMeter.begin();
+
+  lcd.init();
+  lcd.backlight(); 
+  lcd.setCursor(0, 0);
+  lcd.print("SmartGarden v1.3");
+  lcd.setCursor(0, 1);
+  lcd.print("Sistem spreman...");
+  delay(2000);
+  lcd.clear();
+}
+
+void loop() {
+  noTone(buzzerPin);
+
+  float h = dht.readHumidity();
+  float t = dht.readTemperature();
+  int soilMoisture = analogRead(SOIL_PIN);
+  int gasLevel = analogRead(MQ_PIN);
+  float lux = lightMeter.readLightLevel();
+
+  if (isnan(h) || isnan(t)) {
+    Serial.println("Error");
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Senzor greska!");
+    delay(2000);
+    return;
+  }
+
+  Serial.print(t);
+  Serial.print(",");
+  Serial.print(h);
+  Serial.print(",");
+  Serial.print(soilMoisture);
+  Serial.print(",");
+  Serial.print(gasLevel);
+  Serial.print(",");
+  Serial.println(lux);
+
+  if (gasLevel > GAS_THRESHOLD) {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("!!! OPASNOST !!!");
+    lcd.setCursor(0, 1);
+    lcd.print("GAS U VAZDUHU!  ");
+
+    tone(buzzerPin, 1200, 250); 
+    delay(250);
+    tone(buzzerPin, 800, 250);  
+    delay(250);
+  } 
+  
+  else if (t > TEMP_THRESHOLD_HIGH) {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("--- ALARM! ---");
+    lcd.setCursor(0, 1);
+    lcd.print("PREVRUCE: ");
+    lcd.print(t, 1);
+    lcd.print("C ");
+
+    tone(buzzerPin, 1500, 400);
+    delay(500); 
+  }
+
+  else if (soilMoisture > SOIL_THRESHOLD) {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("--- PAZNJA! ---");
+    lcd.setCursor(0, 1);
+    lcd.print("TREBA POLITI!   ");
+
+    if (!soilAlertPlayed) {
+      tone(buzzerPin, 600, 300);
+      delay(300);
+      soilAlertPlayed = true;
+    } else {
+      noTone(buzzerPin);
+    }
+  } 
+  
+  else {
+    if (soilMoisture < 600) {
+      soilAlertPlayed = false;
+    }
+
+    unsigned long trenutnoVreme = millis();
+
+    if (trenutnoVreme - prethodnoVremeEkran >= intervalEkrana) {
+      prethodnoVremeEkran = trenutnoVreme;
+      ekranStranica++;
+      if (ekranStranica > 2) {
+        ekranStranica = 0; 
+      }
+      lcd.clear(); 
+    }
+
+    if (ekranStranica == 0) {
+      lcd.setCursor(0, 0);
+      lcd.print("Temp: "); lcd.print(t, 1); lcd.print(" C");
+      lcd.setCursor(0, 1);
+      lcd.print("Vlaga vaz: "); lcd.print(h, 0); lcd.print("%");
+    } 
+    else if (ekranStranica == 1) {
+      lcd.setCursor(0, 0);
+      lcd.print("Zemlja: "); lcd.print(soilMoisture); lcd.print(" raw");
+      lcd.setCursor(0, 1);
+      lcd.print("Gas: "); lcd.print(gasLevel);
+    } 
+    else if (ekranStranica == 2) {
+      lcd.setCursor(0, 0);
+      lcd.print("Svetlost:");
+      lcd.setCursor(0, 1);
+      lcd.print(lux, 1); lcd.print(" lx");
+    }
+    
+    noTone(buzzerPin);
+  }
+
+  if (gasLevel > GAS_THRESHOLD || t > TEMP_THRESHOLD_HIGH || (soilMoisture > SOIL_THRESHOLD && !soilAlertPlayed)) {
+    delay(500); 
+  } else {
+    delay(2000); 
+  }
+}
